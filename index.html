@@ -951,7 +951,18 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); defe
 window.addEventListener('appinstalled', () => { deferredPrompt = null; installHelp(); });
 $('installBtn').onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); try { await deferredPrompt.userChoice; } catch {} deferredPrompt = null; installHelp(); };
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  // updateViaCache 'none': il controllo della versione nuova non usa copie vecchie
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  // quando arriva la versione nuova la pagina si ricarica da sola (una volta), se non stai scrivendo un giorno
+  let reloaded = false;
+  const hadController = !!navigator.serviceWorker.controller;   // al primo avvio non si ricarica
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded || (typeof sel !== 'undefined' && sel)) return;
+    reloaded = true; location.reload();
+  });
 }
 installHelp();
 initStore();
