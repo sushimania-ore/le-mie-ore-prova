@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Le mie ore</title>
+<meta name="theme-color" content="#e7e4df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171513" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Le mie ore">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+/* Le mie ore - app per il telefono (PWA): funziona offline, i dati restano sul telefono.
+   VOICE: strumento di lavoro calmo e preciso, da tenere in tasca.
+   IDEA: il cartellino presenze del mese, un foglio quadrettato a giorni.
+   PICTURE: il calendario stesso, grande, con le ore scritte in ogni casella.
+   COLOUR and TYPE: pietra, nero, rosso mattone per festività e accenti; Schibsted Grotesk, numeri tabellari.
+   LAYOUT: una colonna: mese, riepilogo, calendario; modifica del giorno in un pannello dal basso. */
+:root{color-scheme:light dark;
+--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#221f1c);--ink:light-dark(#141210,#f1ede7);
+--muted:light-dark(#6b645c,#a59d93);--line:light-dark(#d3cec6,#3a3530);--brick:light-dark(#c8371e,#ff6a4d);
+--ferie:light-dark(#dbe8f6,#1d3247);--ferieInk:light-dark(#1e4f86,#9cc8f2);
+--mal:light-dark(#f6dcdc,#4a2224);--malInk:light-dark(#9b2226,#f3a5a7);
+--perm:light-dark(#f6ead0,#45381a);--permInk:light-dark(#7a5a12,#f0cf7d);
+--rip:light-dark(#efede9,#2a2622);--ok:light-dark(#1e7a4c,#6fd6a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+.wrap{max-width:640px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) max(4vw,14px,env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) max(4vw,14px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+h1{font-size:32px;line-height:1.05;margin:0;letter-spacing:-.01em}
+.who{color:var(--muted);font-size:14px}
+.nav{display:flex;align-items:center;gap:6px}
+button,input,select{font:inherit;color:inherit}
+.btn{min-height:44px;min-width:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-weight:600;cursor:pointer}
+.btn:focus-visible,input:focus-visible,.cell:focus-visible,.chip:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.warn{color:var(--brick)}
+.month{font-weight:700;font-size:18px;min-width:9.5em;text-align:center;white-space:nowrap}
+.sum{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.big b{font-size:clamp(34px,10vw,48px);line-height:1;letter-spacing:-.02em}
+.big span{color:var(--muted)}
+.bar{height:8px;border-radius:4px;background:var(--rip);margin:10px 0;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink);border-radius:4px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:14px}
+.kpis div{color:var(--muted)}.kpis strong{display:block;color:var(--ink);font-size:18px;white-space:nowrap}
+.pos{color:var(--ok)!important}.neg{color:var(--brick)!important}
+.tabs{display:flex;gap:6px;margin:4px 0 10px}
+.tab{flex:1}.tab[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dow{text-align:center;font-size:13px;color:var(--muted);font-weight:600;padding:2px 0}
+.cell{aspect-ratio:1/1.08;border-radius:9px;border:1px solid var(--line);background:var(--panel);padding:4px 5px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;cursor:pointer;font-size:13px}
+.cell .n{font-weight:700;font-size:14px}.cell .h{font-weight:700;font-size:clamp(12px,3.4vw,15px);white-space:nowrap;overflow:hidden}
+.cell.off{background:transparent;border-style:dotted;color:var(--muted)}
+.cell.todo{border:2px solid #f59e0b;background:#fff7e0;color:#5a3300;animation:blink 1.4s ease-in-out infinite}
+@keyframes blink{0%,100%{background:#fff7e0;border-color:#f59e0b}50%{background:#ffc94d;border-color:#ea7a00}}
+@media (prefers-reduced-motion:reduce){.cell.todo{animation:none;background:#ffd98a}}
+.todoBtn{display:none;width:100%;margin-top:8px;padding:9px 12px;border-radius:10px;border:1.5px solid #ea7a00;background:#fff3d6;color:#8a4b00;font:inherit;font-weight:700;text-align:left;cursor:pointer}
+.todoBtn.on{display:block}
+.cell.FE{background:var(--ferie);color:var(--ferieInk);border-color:transparent}
+.cell.MA{background:var(--mal);color:var(--malInk);border-color:transparent}
+.cell.PE{background:var(--perm);color:var(--permInk);border-color:transparent}
+.cell.RI{background:var(--rip);color:var(--muted)}
+.cell.FS{border:2px solid var(--brick);color:var(--brick)}
+.cell.today{box-shadow:0 0 0 2px var(--ink)}
+.blank{visibility:hidden}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;color:var(--muted);margin:10px 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1px solid var(--line)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.panel h2{font-size:18px;margin:0 0 8px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sched{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:6px 10px;align-items:center}
+.hm{display:flex;align-items:center;gap:4px}
+.hm input{width:4.2em;min-height:44px;font-size:16px;text-align:center;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.muted{color:var(--muted);font-size:14px}
+.note{font-size:14px;padding:8px 10px;border-radius:8px;background:var(--rip);margin:8px 0}
+.err{background:var(--mal);color:var(--malInk)}
+#status.bak{background:#fff3d6;color:#8a4b00;border:1.5px solid #ea7a00;font-weight:600;cursor:pointer}
+#status.bak::after{content:"  → tocca qui per inviarlo";font-weight:800}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgb(0 0 0/.18);padding:14px max(4vw,14px) calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;transform:translateY(105%);visibility:hidden;transition:transform .22s ease,visibility 0s .22s}
+.sheet.open{transform:none;visibility:visible;transition:transform .22s ease}
+.sheet .in{max-width:640px;margin:0 auto}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+.chip{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stepper{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
+.val{font-size:30px;font-weight:800;min-width:3.6em;text-align:center}
+textarea{width:100%;min-height:44px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px}
+.shade{position:fixed;inset:0;background:rgb(0 0 0/.3);z-index:9;display:none}.shade.on{display:block}
+label.chk{display:flex;align-items:center;gap:8px;min-height:44px}
+@media(prefers-reduced-motion:reduce){.sheet{transition:none}}
+.dots{display:flex;gap:2px}.dots i{font-style:normal;font-size:10px;font-weight:800;line-height:1;padding:2px 3px;border-radius:4px}
+.c1{background:#2563eb;color:#fff}.c2{background:#f5c400;color:#3a2e00}
+.ctr{margin-top:8px;font-size:14px;display:grid;gap:4px}
+.ctr div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;align-items:baseline}
+.ctr b{white-space:nowrap;margin-left:auto}
+.tag{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0}
+.nm{width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;margin-bottom:8px}
+.w2{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+.btn.sm{min-height:38px;min-width:38px;padding:0 10px;font-size:14px}
+.crow{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0}
+.crow .row{gap:6px}
+.hm .btn.sm{flex:none}
+.cols{display:grid;grid-template-columns:1fr;gap:8px;margin:6px 0}.cols.due{grid-template-columns:1fr 1fr}
+.col{border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center;background:var(--bg)}
+.col .nm2{font-weight:700;margin-bottom:4px}
+.tin{width:100%;min-height:58px;font-size:30px;font-weight:800;text-align:center;border:2px solid var(--ink);border-radius:10px;background:var(--panel);color:var(--ink)}
+.col .row{justify-content:center;gap:4px;margin-top:6px;flex-wrap:nowrap}.col .btn.sm{padding:0 8px;flex:1}
+.cols.due .btn.sm{font-size:13px;padding:0 4px;white-space:nowrap}
+.cols:not(.due) .col .row{max-width:340px;margin-left:auto;margin-right:auto}
+.col.b1{background:#e6eeff;border:2px solid #2563eb;color:#10204a}.col.b2{background:#fff6cc;border:2px solid #e0b000;color:#3a2e00}
+.col.b1 .tin,.col.b2 .tin{background:#fff;color:#111}
+.col.b1 .btn,.col.b2 .btn{background:#fff;color:#111}.col.b1 .btn.warn,.col.b2 .btn.warn{color:#c8371e}
+.ocols{display:grid;grid-template-columns:1fr;gap:8px}.ocols.due{grid-template-columns:1fr 1fr}
+.ocol{border-radius:12px;padding:8px;background:var(--bg);border:1px solid var(--line)}
+.ocol.b1{background:#e6eeff;border:2px solid #2563eb;color:#10204a}.ocol.b2{background:#fff6cc;border:2px solid #e0b000;color:#3a2e00}
+.onm{width:100%;font-weight:800;font-size:17px;text-align:center;border:none;border-bottom:2px dashed currentColor;background:transparent;color:inherit;min-height:38px;margin-bottom:6px}
+.drow{display:grid;grid-template-columns:2.4em 1fr;align-items:center;gap:6px;margin:5px 0}
+.drow b{font-size:15px}.drow.dom{opacity:.6}
+.oin{width:100%;min-height:46px;font-size:22px;font-weight:800;text-align:center;border:2px solid #111;border-radius:10px;background:#fff;color:#111}
+.ocols:not(.due) .drow{grid-template-columns:3.2em 1fr}.ocols:not(.due) .oin{font-size:26px;min-height:50px}
+.osum{display:flex;justify-content:space-between;font-size:13px;margin-top:6px;gap:4px;flex-wrap:wrap}
+.toggle2{display:flex;align-items:center;gap:8px;margin:4px 0 10px;font-weight:600;min-height:44px}.toggle2 input{width:22px;height:22px}
+.tot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline;margin-top:6px;font-size:14px}
+.sheet .chips{margin:8px 0;gap:5px}.sheet .chip{min-height:40px}
+@media(max-width:380px){.sheet .chips{grid-template-columns:repeat(3,minmax(0,1fr))}.sheet .chip{font-size:14px;padding:0 2px}}
+@media(max-height:720px){.tot .muted{display:none}#dSub{font-size:13px}.sheet{max-height:94vh}}
+#dNote{min-height:40px;height:40px;resize:vertical}
+@media(max-width:380px){.kpis strong{font-size:16px}.chips{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Le mie ore</h1><div class="who" id="who"></div></div>
+    <button class="btn" id="bakTop" aria-label="Invia backup su WhatsApp">💾 Backup</button>
+  </header>
+  <div class="nav" style="justify-content:space-between;margin-bottom:10px">
+    <button class="btn" id="prev" aria-label="Mese precedente">‹</button>
+    <div class="month" id="monthLbl"></div>
+    <button class="btn" id="next" aria-label="Mese successivo">›</button>
+  </div>
+  <div id="status" class="note" hidden role="button" tabindex="0"></div>
+
+  <section class="sum" aria-label="Riepilogo del mese">
+    <div class="big"><b id="tot">0h</b><span id="totOf"></span></div>
+    <div class="bar"><i id="barFill" style="width:0"></i></div>
+    <div class="kpis">
+      <div>Lavorate<strong id="kLav">0h</strong></div>
+      <div title="Ferie, malattia, permessi e festività">Giustificate<strong id="kGiu">0h</strong></div>
+      <div>Differenza<strong id="kDiff">0h</strong></div>
+    </div>
+    <div class="ctr" id="ctrBox" hidden></div>
+    <button class="todoBtn" id="todoBtn" type="button"></button>
+  </section>
+
+  <div class="tabs" role="tablist">
+    <button class="btn tab" role="tab" id="t-cal" aria-selected="true">Calendario</button>
+    <button class="btn tab" role="tab" id="t-ora" aria-selected="false">Orario</button>
+    <button class="btn tab" role="tab" id="t-bak" aria-selected="false">Backup</button>
+  </div>
+
+  <section id="v-cal">
+    <div class="grid" id="dowRow"></div>
+    <div class="grid" id="cal" style="margin-top:4px"></div>
+    <div class="legend">
+      <span><i style="background:var(--ferie)"></i>Ferie</span><span><i style="background:var(--perm)"></i>Permesso</span>
+      <span><i style="background:var(--mal)"></i>Malattia</span><span><i style="border:2px solid var(--brick)"></i>Festività</span>
+      <span><i style="background:var(--rip)"></i>Riposo</span><span><i style="background:#ffc94d;border:2px solid #ea7a00"></i>Giorno saltato</span>
+    </div>
+  </section>
+
+  <section id="v-ora" hidden>
+    <div class="panel">
+      <h2 id="oraTitle">Orario di lavoro</h2>
+      <label class="toggle2"><input type="checkbox" id="has2"> <span id="has2Lbl">Secondo contratto questo mese</span></label>
+      <div class="ocols" id="ocols">
+        <div class="ocol" id="ocol1">
+          <input class="onm" id="nome1" type="text" placeholder="Nome azienda" aria-label="Nome azienda del contratto">
+          <div id="sched"></div>
+          <div class="osum"><span>Sett. <b id="wk">0h</b></span><span>Mese <b id="mh">0h</b></span></div>
+        </div>
+        <div class="ocol b2" id="c2Box" hidden>
+          <input class="onm" id="nome2" type="text" placeholder="Nome azienda" aria-label="Nome azienda del secondo contratto">
+          <div id="sched2"></div>
+          <div class="osum"><span>Sett. <b id="wk2">0h</b></span><span>Mese <b id="mh2">0h</b></span></div>
+        </div>
+      </div>
+      <div class="note" id="oraInfo" style="margin-top:8px"></div>
+      <div class="note" id="ora2Info" hidden></div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn warn sm" id="resetOra" hidden>Rimetti l'orario del mese prima</button>
+        <button class="btn warn sm" id="resetOra2" hidden>Rimetti il 2° orario del mese prima</button>
+      </div>
+      <p class="muted" style="margin:8px 0 0">Scrivi 6.20 = 6 ore e 20 minuti. Vale da questo mese in poi. <span id="sumNote" hidden>Le ore dei due contratti si sommano e si compensano.</span></p>
+    </div>
+    <div class="panel">
+      <h2 id="presTitle">Modelli e regolazione</h2>
+      <div class="row" id="presets"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="minus1">−1h</button><button class="btn primary" id="plus1">+1h</button>
+        <label class="chk"><input type="checkbox" id="withSat"> con sabato</label>
+      </div>
+      <p class="muted">+1h aggiunge un'ora al giorno con meno ore (a parità lunedì, poi martedì…); −1h la toglie al giorno con più ore. La domenica non cambia.</p>
+    </div>
+    <button class="btn primary" id="oraDone" style="width:100%;margin-bottom:12px">Invio ✓ — salva e torna al calendario</button>
+    <div hidden>
+    </div>
+  </section>
+
+  <section id="v-bak" hidden>
+    <div class="panel">
+      <h2>Il tuo nome</h2>
+      <input id="nome" type="text" placeholder="Nome e cognome" style="width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px">
+    </div>
+    <div class="panel" id="installBox">
+      <h2>Installa sul telefono</h2>
+      <p class="muted" id="installTxt"></p>
+      <button class="btn primary" id="installBtn" hidden>Installa l'app</button>
+    </div>
+    <div class="panel">
+      <h2>Copia di sicurezza</h2>
+      <p class="muted" id="whereLbl"></p>
+      <p class="muted"><strong>Come mandarlo al tuo WhatsApp:</strong> tocca «💾 Invia backup» (o «💾 Backup» in alto), scegli <strong>WhatsApp</strong> e poi la chat con te stesso (in cima all'elenco, con il tuo nome e «Tu» / «Messaggio a te stesso»). L'app te lo ricorda ogni settimana.</p>
+      <div class="row">
+        <button class="btn primary" id="saveBak">💾 Invia backup</button>
+        <button class="btn" id="saveCsv">Salva il mese (.csv)</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="btn" style="display:inline-flex;align-items:center">Ripristina da file…<input type="file" id="loadBak" accept=".txt,.json,text/plain,application/json" hidden></label>
+      </div>
+      <div id="bakMsg" class="note" hidden></div>
+    </div>
+  </section>
+</div>
+
+<div class="shade" id="shade"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+  <div class="in">
+    <div class="row" style="justify-content:space-between;flex-wrap:nowrap">
+      <button class="btn" id="dPrev" aria-label="Giorno precedente">‹</button>
+      <div style="text-align:center;flex:1"><strong id="dTitle" style="font-size:18px"></strong><div class="muted" id="dSub"></div></div>
+      <button class="btn" id="dNext" aria-label="Giorno successivo">›</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div id="workBox">
+      <div class="cols" id="cols">
+        <div class="col" id="col1">
+          <div class="nm2"><span id="w1Lbl">Ore lavorate</span></div>
+          <input id="wT1" class="tin" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Ore lavorate (es. 6.20)">
+          <div class="row"><button class="btn sm" data-step="-5">−5m</button><button class="btn sm" data-step="5">+5m</button></div>
+          <div class="row"><button class="btn sm" id="asSched">Da orario</button><button class="btn sm warn" id="clr1">Svuota</button></div>
+        </div>
+        <div class="col b2" id="w2" hidden>
+          <div class="nm2"><span id="w2Lbl">Contratto 2</span></div>
+          <input id="wT2" class="tin" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Ore secondo contratto (es. 6.20)">
+          <div class="row"><button class="btn sm" data-step2="-5">−5m</button><button class="btn sm" data-step2="5">+5m</button></div>
+          <div class="row"><button class="btn sm" id="asSched2">Da orario</button><button class="btn sm warn" id="clr2">Svuota</button></div>
+        </div>
+      </div>
+      <div class="tot"><strong id="vTot"></strong><span class="muted">Scrivi 6.20 = 6 ore e 20 minuti</span></div>
+    </div>
+    <div id="permBox" hidden>
+      <div class="muted" style="margin-top:10px">Ore di permesso</div>
+      <div class="stepper">
+        <button class="btn" data-pstep="-30">−30m</button><div class="val" id="vPerm">0h</div><button class="btn" data-pstep="30">+30m</button>
+      </div>
+    </div>
+    <textarea id="dNote" placeholder="Nota (facoltativa)" style="margin-top:8px"></textarea>
+    <div class="row" style="margin-top:8px;justify-content:space-between">
+      <button class="btn warn" id="dClear">Svuota tutto</button>
+      <div class="row"><button class="btn" id="dClose">Annulla</button><button class="btn primary" id="dSave">Invio ✓</button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const MESI = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
+const GIORNI = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
+const ORDER = [1, 2, 3, 4, 5, 6, 0]; // lun..dom (indici di getDay)
+const SHORT = { 1: 'Lun', 2: 'Mar', 3: 'Mer', 4: 'Gio', 5: 'Ven', 6: 'Sab', 0: 'Dom' };
+const STATI = [['P','Presente'],['PE','Permesso'],['FE','Ferie'],['MA','Malattia'],['FS','Festività'],['RI','Riposo']];
+const DEF_ORARIO = { 1: 480, 2: 480, 3: 480, 4: 480, 5: 480, 6: 0, 0: 0 };
+// su GitHub Pages prova e versione normale stanno sullo stesso dominio: chiavi diverse per non mescolare i dati
+const LS_KEY = /\/le-mie-ore-prova\//.test(location.pathname) ? 'le-mie-ore-docs-prova' : 'le-mie-ore-docs';
+
+let docs = {};          // id -> corpo (impostazioni, m-AAAA-MM)
+let mode = 'local';
+const now = new Date();
+let Y = now.getFullYear(), M = now.getMonth() + 1;
+let sel = null, edit = null, oraTimer = null, due = false;
+
+const pad = (n) => String(n).padStart(2, '0');
+const fmt = (min, sign) => {
+  const neg = min < 0, a = Math.abs(Math.round(min)), h = Math.floor(a / 60), m = a % 60;
+  return (neg ? '−' : sign && a ? '+' : '') + h + 'h' + (m ? pad(m) : '');
+};
+const mid = (y, m) => `m-${y}-${pad(m)}`;
+const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const NOMIN = { value: '' };
+const fmtT = (min) => { min = min || 0; return `${Math.floor(min / 60)}.${pad(min % 60)}`; };
+const diffClass = (d) => d > 0 ? 'pos' : d < 0 ? 'neg' : '';
+const clone = (o) => JSON.parse(JSON.stringify(o || {}));
+const status = (txt, bad) => { const s = $('status'); s.hidden = !txt; s.textContent = txt || ''; s.classList.toggle('err', !!bad); };
+
+// Festività italiane (Pasqua con l'algoritmo di Meeus)
+function festivita(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+    g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+    l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+    mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1;
+  const pasqua = new Date(y, mo - 1, da), lun = new Date(y, mo - 1, da + 1);
+  const map = { '1-1': 'Capodanno', '1-6': 'Epifania', '4-25': 'Liberazione', '5-1': 'Festa del lavoro', '6-2': 'Festa della Repubblica',
+    '8-15': 'Ferragosto', '11-1': 'Ognissanti', '12-8': 'Immacolata', '12-25': 'Natale', '12-26': 'Santo Stefano' };
+  map[`${pasqua.getMonth() + 1}-${pasqua.getDate()}`] = 'Pasqua';
+  map[`${lun.getMonth() + 1}-${lun.getDate()}`] = 'Lunedì dell\'Angelo';
+  return map;
+}
+
+// Orario del mese: quello del mese stesso, altrimenti l'ultimo impostato prima, altrimenti quello base
+function orarioInfo(y, m) {
+  for (let i = 0; i < 240; i++) {
+    const yy = y + Math.floor((m - 1 - i) / 12), mm = (((m - 1 - i) % 12) + 12) % 12 + 1;
+    const d = docs[mid(yy, mm)];
+    if (d && d.orario) return { orario: d.orario, own: i === 0, from: `${MESI[mm - 1]} ${yy}` };
+  }
+  return { orario: (docs.impostazioni && docs.impostazioni.orario) || DEF_ORARIO, own: false, from: null };
+}
+// Secondo contratto: orario2 del mese (null = nessun secondo contratto), altrimenti quello dell'ultimo mese che lo indica
+function orario2Info(y, m) {
+  for (let i = 0; i < 240; i++) {
+    const yy = y + Math.floor((m - 1 - i) / 12), mm = (((m - 1 - i) % 12) + 12) % 12 + 1;
+    const d = docs[mid(yy, mm)];
+    if (d && 'orario2' in d) return { orario: d.orario2 || null, own: i === 0, from: `${MESI[mm - 1]} ${yy}` };
+  }
+  return { orario: null, own: false, from: null };
+}
+const nomi = () => { const n = (docs.impostazioni && docs.impostazioni.nomi) || {}; return { c1: n.c1 || 'Contratto 1', c2: n.c2 || 'Contratto 2' }; };
+const sumWeek = (o) => o ? ORDER.reduce((a, d) => a + (+o[d] || 0), 0) : 0;
+const daysIn = (y, m) => new Date(y, m, 0).getDate();
+
+function dayCalc(y, m, d, orario, fest, orario2) {
+  const dow = new Date(y, m - 1, d).getDay(), sched1 = +orario[dow] || 0, sched2 = orario2 ? +orario2[dow] || 0 : 0, sched = sched1 + sched2;
+  const md = docs[mid(y, m)], rec = md && md.giorni && md.giorni[d];
+  const festName = fest[`${m}-${d}`] || '';
+  let s = rec ? rec.s : (festName && sched > 0 ? 'FS' : '');
+  let lav1 = 0, lav2 = 0, giu = 0;
+  if (s === 'P' || s === 'PE') { lav1 = rec.m || 0; lav2 = orario2 ? rec.m2 || 0 : 0; }
+  if (s === 'PE') giu = rec.p || 0;
+  else if (s === 'FE' || s === 'MA' || s === 'FS') giu = sched;
+  // giustificate divise tra i contratti in proporzione all'orario del giorno
+  const giu2 = sched ? Math.round(giu * sched2 / sched) : 0, giu1 = giu - giu2;
+  return { dow, sched, sched1, sched2, rec, s, lav: lav1 + lav2, lav1, lav2, giu, giu1, giu2, festName };
+}
+
+// Primo giorno inserito nell'app: prima di questo non si segnala nulla
+function primoGiorno() {
+  let best = null;
+  for (const k of Object.keys(docs)) {
+    const mt = /^m-(\d{4})-(\d{2})$/.exec(k); if (!mt || !docs[k].giorni) continue;
+    for (const d of Object.keys(docs[k].giorni)) {
+      const t = new Date(+mt[1], +mt[2] - 1, +d);
+      if (!best || t < best) best = t;
+    }
+  }
+  return best;
+}
+
+function monthCalc(y, m) {
+  const { orario } = orarioInfo(y, m), orario2 = orario2Info(y, m).orario, fest = festivita(y);
+  const out = { contr: 0, lav: 0, giu: 0, todo: 0, days: [], due: !!orario2, c1: { contr: 0, lav: 0, giu: 0 }, c2: { contr: 0, lav: 0, giu: 0 } };
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), first = primoGiorno();
+  out.firstTodo = 0;
+  for (let d = 1; d <= daysIn(y, m); d++) {
+    const c = dayCalc(y, m, d, orario, fest, orario2);
+    out.contr += c.sched; out.lav += c.lav; out.giu += c.giu;
+    out.c1.contr += c.sched1; out.c1.lav += c.lav1; out.c1.giu += c.giu1;
+    out.c2.contr += c.sched2; out.c2.lav += c.lav2; out.c2.giu += c.giu2;
+    const dt = new Date(y, m - 1, d);
+    c.todo = !c.s && c.sched > 0 && !!first && dt >= first && dt < today;
+    if (c.todo) { out.todo++; if (!out.firstTodo) out.firstTodo = d; }
+    out.days.push(c);
+  }
+  return out;
+}
+
+// ---- archivio: SOLO su questo telefono (memoria del browser, resa persistente dove possibile) ----
+// ---- App Android (APK): backup automatico nella cartella Documenti/LeMieOre ----
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const PLUG = NATIVE ? window.Capacitor.Plugins : {};
+let autoTimer = null, autoOk = null;
+function autoBackup() {
+  if (!NATIVE || !PLUG.Filesystem) return;
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(async () => {
+    const d = new Date(), FS = PLUG.Filesystem;
+    const data = JSON.stringify({ app: 'le-mie-ore', versione: 1, salvato: d.toISOString(), docs });
+    try {
+      // un file al giorno (dopo una reinstallazione l'app non può riscrivere i file vecchi, ma ne crea di nuovi)
+      await FS.writeFile({ path: `LeMieOre/backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.txt`, data, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
+      autoOk = d;
+      try {   // tiene gli ultimi 30
+        const ls = await FS.readdir({ path: 'LeMieOre', directory: 'DOCUMENTS' });
+        const names = ls.files.map((f) => f.name || f).filter((n) => /^backup-\d{4}-\d{2}-\d{2}\.txt$/.test(n)).sort();
+        for (const n of names.slice(0, Math.max(0, names.length - 30))) { try { await FS.deleteFile({ path: 'LeMieOre/' + n, directory: 'DOCUMENTS' }); } catch {} }
+      } catch {}
+    } catch (e) { autoOk = false; console.warn('backup automatico', e); }
+    if ($('v-bak') && !$('v-bak').hidden) render();
+  }, 1500);
+}
+function saveLocal() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(docs)); autoBackup(); return true; }
+  catch { status('Salvataggio non riuscito: memoria del telefono piena o bloccata. Salva subito un backup.', true); return false; }
+}
+function put(id, body) {
+  docs[id] = body;
+  if (saveLocal()) checkBackupAge();
+  render();
+}
+function initStore() {
+  try { docs = JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; } catch { docs = {}; }
+  mode = 'local';
+  // Chiede al sistema di non cancellare i dati dell'app quando serve spazio
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
+  checkBackupAge();
+  render();
+}
+function checkBackupAge() {
+  const last = docs.impostazioni && docs.impostazioni.ultimoBackup;
+  const hasData = Object.keys(docs).some((k) => k.startsWith('m-'));
+  if (!hasData) { status(''); return; }
+  const days = last ? Math.floor((Date.now() - Date.parse(last)) / 86400000) : null;
+  const st = $('status');
+  if (NATIVE && autoOk !== false && (days === null || days < 30)) { status(''); st.classList.remove('bak'); return; }   // nell'app c'è già il backup automatico
+  if (days === null) { status('Le ore sono solo su questo telefono: manda un backup al tuo WhatsApp.'); st.classList.add('bak'); }
+  else if (days >= 7) { status(`Ultimo backup ${days} giorni fa: mandane uno nuovo al tuo WhatsApp.`); st.classList.add('bak'); }
+  else { status(''); st.classList.remove('bak'); }
+}
+
+// ---- disegno ----
+function render() {
+  const nome = docs.impostazioni && docs.impostazioni.nome;
+  $('who').textContent = nome || 'Tocca un giorno per inserire le ore';
+  $('monthLbl').textContent = `${MESI[M - 1]} ${Y}`;
+  const c = monthCalc(Y, M), tot = c.lav + c.giu;
+  $('tot').textContent = fmt(tot);
+  const o1 = orarioInfo(Y, M).orario, o2 = orario2Info(Y, M).orario, N = nomi();
+  $('totOf').textContent = `su ${fmt(c.contr)} da contratto (${fmt(sumWeek(o1) + sumWeek(o2))}/sett.)`;
+  const cb = $('ctrBox'); cb.hidden = !c.due;
+  if (c.due) {
+    const line = (k, nm, x, o) => { const df = x.lav + x.giu - x.contr;
+      return `<div><span><span class="tag ${k}"></span>${esc(nm)} <span class="muted">(${fmt(sumWeek(o))}/sett.)</span></span><b>${fmt(x.lav + x.giu)} su ${fmt(x.contr)} <span class="${df > 0 ? 'pos' : df < 0 ? 'neg' : ''}">${fmt(df, true)}</span></b></div>`; };
+    cb.innerHTML = line('c1', N.c1, c.c1, o1) + line('c2', N.c2, c.c2, o2) +
+      `<div class="muted"><span>Somma dei due contratti</span><b class="${diffClass(tot - c.contr)}">${fmt(tot - c.contr, true)}</b></div>`;
+  }
+  $('barFill').style.width = (c.contr ? Math.min(100, (tot / c.contr) * 100) : 0) + '%';
+  $('kLav').textContent = fmt(c.lav);
+  $('kGiu').textContent = fmt(c.giu);
+  const diff = tot - c.contr, k = $('kDiff');
+  k.textContent = fmt(diff, true); k.className = diff > 0 ? 'pos' : diff < 0 ? 'neg' : '';
+  const tb = $('todoBtn');
+  tb.classList.toggle('on', !!c.todo); tb.dataset.d = c.firstTodo || '';
+  tb.textContent = c.todo ? `⚠️ ${c.todo} ${c.todo === 1 ? 'giorno saltato' : 'giorni saltati'} da compilare — tocca per inserire` : '';
+
+  $('dowRow').innerHTML = ORDER.map((d) => `<div class="dow">${SHORT[d]}</div>`).join('');
+  const lead = (new Date(Y, M - 1, 1).getDay() + 6) % 7;
+  const isNow = Y === now.getFullYear() && M === now.getMonth() + 1;
+  const NN = nomi(), iniOf = (n, def) => esc((n.match(/[A-Za-zÀ-ÿ0-9]/) || [def])[0].toUpperCase());
+  const ini = { c1: (docs.impostazioni && docs.impostazioni.nomi && docs.impostazioni.nomi.c1) ? iniOf(NN.c1, '1') : '1',
+                c2: (docs.impostazioni && docs.impostazioni.nomi && docs.impostazioni.nomi.c2) ? iniOf(NN.c2, '2') : '2' };
+  $('cal').innerHTML = Array.from({ length: lead }, () => '<div class="blank"></div>').join('') +
+    c.days.map((x, i) => {
+      const d = i + 1, cls = ['cell', x.s || (x.sched ? '' : 'off'), x.todo ? 'todo' : '', isNow && d === now.getDate() ? 'today' : ''].join(' ');
+      const h = x.s === 'P' || x.s === 'PE' ? fmt(x.lav) : x.s === 'FE' ? 'Ferie' : x.s === 'MA' ? 'Mal.' : x.s === 'FS' ? 'Fest.' : x.s === 'RI' ? 'Rip.' : '';
+      const dots = c.due && (x.lav1 || x.lav2) ? `<span class="dots">${x.lav1 ? `<i class="c1">${ini.c1}</i>` : ''}${x.lav2 ? `<i class="c2">${ini.c2}</i>` : ''}</span>` : '';
+      return `<button class="${cls}" data-d="${d}" aria-label="${d} ${MESI[M - 1]}"><span class="n">${d}</span>${dots}<span class="h">${h}</span></button>`;
+    }).join('');
+  renderOrario();
+  const n = $('nome'); if (document.activeElement !== n) n.value = nome || '';
+  const last = docs.impostazioni && docs.impostazioni.ultimoBackup;
+  if (NATIVE) $('whereLbl').textContent = 'App Android: le ore sono salvate nella memoria dell\'app (cancellare i dati di Chrome non le tocca). '
+    + (autoOk ? `Backup automatico fatto alle ${pad(autoOk.getHours())}:${pad(autoOk.getMinutes())} nella cartella Documenti/LeMieOre del telefono (si tengono gli ultimi 30 giorni). ` : autoOk === false ? 'ATTENZIONE: il backup automatico nella cartella Documenti non riesce: manda il backup a WhatsApp. ' : 'Il backup automatico va nella cartella Documenti/LeMieOre a ogni modifica. ');
+  else $('whereLbl').textContent = 'I dati sono salvati solo su questo telefono, nessun altro li vede. Se cambi telefono o disinstalli l\'app si perdono: salva ogni tanto un backup e conservalo (per esempio inviandolo a te stesso). '
+    + (last ? `Ultimo backup: ${new Date(last).toLocaleDateString('it-IT')}.` : 'Nessun backup salvato finora.');
+}
+
+const schedRows = (o) => ORDER.map((d) => `<div class="drow${d === 0 ? ' dom' : ''}"><b>${SHORT[d]}</b><input class="oin" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" data-ot="${d}" value="${fmtT(+o[d] || 0)}" aria-label="${SHORT[d]} ore (es. 6.20)"></div>`).join('');
+function renderOrario() {
+  const info = orarioInfo(Y, M), o = info.orario, mc = monthCalc(Y, M), N = nomi();
+  const i2 = orario2Info(Y, M), o2 = i2.orario, due = !!o2;
+  $('oraTitle').textContent = `Orario di ${MESI[M - 1].toLowerCase()} ${Y}`;
+  $('ocols').classList.toggle('due', due); $('ocol1').classList.toggle('b1', due);
+  const box = $('sched');
+  if (!box.contains(document.activeElement)) box.innerHTML = schedRows(o);
+  $('wk').textContent = fmt(sumWeek(o)); $('mh').textContent = fmt(mc.c1.contr);
+  for (const [id, k] of [['nome1', 'c1'], ['nome2', 'c2']]) { const n = (docs.impostazioni && docs.impostazioni.nomi && docs.impostazioni.nomi[k]) || ''; if (document.activeElement !== $(id)) $(id).value = n; }
+  $('nome1').placeholder = due ? 'Nome azienda' : 'Nome azienda (facoltativo)';
+  const pre = due ? `${N.c1}: ` : '';
+  $('oraInfo').textContent = pre + (info.own ? 'orario scelto per questo mese; i mesi dopo lo usano finché non lo cambi.'
+    : info.from ? `uguale a ${info.from}. Se lo modifichi, vale da questo mese in poi.` : 'orario base. Se lo modifichi, vale da questo mese in poi.');
+  $('resetOra').hidden = !info.own;
+  $('presTitle').textContent = due ? `Modelli e regolazione · ${N.c1}` : 'Modelli e regolazione';
+  $('has2').checked = due; $('c2Box').hidden = !due; $('ora2Info').hidden = !due; $('sumNote').hidden = !due;
+  $('resetOra2').hidden = !(due && i2.own && orario2Info(M === 1 ? Y - 1 : Y, M === 1 ? 12 : M - 1).from);
+  if (due) {
+    $('ora2Info').textContent = `${N.c2}: ` + (i2.own ? 'orario scelto per questo mese; i mesi dopo lo usano finché non lo cambi.'
+      : `uguale a ${i2.from}. Se lo modifichi, vale da questo mese in poi.`);
+    const b2 = $('sched2');
+    if (!b2.contains(document.activeElement)) b2.innerHTML = schedRows(o2);
+    $('wk2').textContent = fmt(sumWeek(o2)); $('mh2').textContent = fmt(mc.c2.contr);
+  }
+}
+
+function setOrario(o, immediate, key = 'orario') {
+  const id = mid(Y, M), body = clone(docs[id]);
+  body[key] = o;
+  docs[id] = body;
+  render();
+  clearTimeout(oraTimer);
+  oraTimer = setTimeout(() => put(id, docs[id]), immediate ? 0 : 600);
+}
+
+// ---- pannello del giorno ----
+function openDay(d) {
+  const c = monthCalc(Y, M).days[d - 1];
+  sel = d;
+  edit = c.rec ? clone(c.rec) : { s: c.s || (c.sched ? 'P' : 'RI'), m: 0, m2: 0, p: 0, n: '' };
+  if (!c.rec && edit.s === 'P') { edit.m = c.sched1; edit.m2 = c.sched2; }
+  due = !!orario2Info(Y, M).orario;
+  $('dTitle').textContent = `${GIORNI[c.dow][0].toUpperCase() + GIORNI[c.dow].slice(1)} ${d} ${MESI[M - 1].toLowerCase()}`;
+  const N = nomi();
+  $('dSub').textContent = (c.festName ? c.festName + ' · ' : '') + (!c.sched ? 'giorno non previsto dall\'orario'
+    : due ? `da orario ${N.c1} ${fmt(c.sched1)} + ${N.c2} ${fmt(c.sched2)}` : `da orario ${fmt(c.sched)}`);
+  $('w1Lbl').textContent = due ? N.c1 : 'Ore lavorate';
+  $('cols').classList.toggle('due', due); $('col1').classList.toggle('b1', due);
+  $('w2Lbl').textContent = N.c2;
+  $('dNote').value = edit.n || '';
+  dirty = false;
+  hmFix();
+  drawEdit();
+  $('sheet').classList.add('open'); $('shade').classList.add('on');
+  $('dSave').focus();
+}
+function drawEdit() {
+  $('chips').innerHTML = STATI.map(([k, l]) => `<button class="chip" data-s="${k}" aria-pressed="${edit.s === k}">${l}</button>`).join('');
+  const work = edit.s === 'P' || edit.s === 'PE';
+  $('workBox').hidden = !work; $('permBox').hidden = edit.s !== 'PE';
+  $('vPerm').textContent = fmt(edit.p || 0);
+  if (document.activeElement !== $('wT1')) $('wT1').value = fmtT(edit.m);
+  $('w2').hidden = !due;
+  if (due && document.activeElement !== $('wT2')) $('wT2').value = fmtT(edit.m2);
+  $('vTot').textContent = due ? `Totale del giorno: ${fmt((edit.m || 0) + (edit.m2 || 0))}` : `Totale: ${fmt(edit.m || 0)}`;
+}
+function closeDay() { $('sheet').classList.remove('open'); $('shade').classList.remove('on'); sel = null; }
+function saveDay() {
+  const id = mid(Y, M), body = clone(docs[id]);
+  body.giorni = body.giorni || {};
+  const rec = { s: edit.s };
+  if (edit.s === 'P' || edit.s === 'PE') {
+    rec.m = Math.max(0, Math.min(1440, edit.m || 0));
+    if (due && edit.m2) rec.m2 = Math.max(0, Math.min(1440, edit.m2));
+    else if (!due && edit.m2) rec.m2 = edit.m2;   // non perdere le ore del 2° contratto se è stato tolto
+  }
+  if (edit.s === 'PE') rec.p = Math.max(0, Math.min(1440, edit.p || 0));
+  const n = $('dNote').value.trim(); if (n) rec.n = n.slice(0, 300);
+  body.giorni[sel] = rec;
+  put(id, body);
+}
+
+// ---- eventi ----
+$('prev').onclick = () => { M--; if (M < 1) { M = 12; Y--; } render(); };
+$('next').onclick = () => { M++; if (M > 12) { M = 1; Y++; } render(); };
+const views = { cal: 't-cal', ora: 't-ora', bak: 't-bak' };
+Object.entries(views).forEach(([v, t]) => { $(t).onclick = () => {
+  Object.entries(views).forEach(([v2, t2]) => { $('v-' + v2).hidden = v2 !== v; $(t2).setAttribute('aria-selected', v2 === v); });
+}; });
+$('todoBtn').onclick = () => { const d = +$('todoBtn').dataset.d; if (d) openDay(d); };
+$('cal').onclick = (e) => { const b = e.target.closest('.cell'); if (b) openDay(+b.dataset.d); };
+$('chips').onclick = (e) => { const b = e.target.closest('.chip'); if (!b) return; edit.s = b.dataset.s; dirty = true;
+  if ((edit.s === 'P') && !edit.m && !edit.m2) { const x = monthCalc(Y, M).days[sel - 1]; edit.m = x.sched1; edit.m2 = x.sched2; } hmFix(); drawEdit(); };
+$('workBox').onclick = (e) => {
+  const b = e.target.closest('[data-step]'); if (b) { edit.m = Math.max(0, Math.min(1440, (edit.m || 0) + +b.dataset.step)); dirty = true; drawEdit(); }
+  const b2 = e.target.closest('[data-step2]'); if (b2) { edit.m2 = Math.max(0, Math.min(1440, (edit.m2 || 0) + +b2.dataset.step2)); dirty = true; drawEdit(); }
+};
+$('permBox').onclick = (e) => { const b = e.target.closest('[data-pstep]'); if (b) { edit.p = Math.max(0, Math.min(1440, (edit.p || 0) + +b.dataset.pstep)); dirty = true; drawEdit(); } };
+// "Come da orario" e "Svuota" valgono solo per il contratto della loro riga
+$('asSched').onclick = () => { const x = monthCalc(Y, M).days[sel - 1]; edit.m = due ? x.sched1 : x.sched; dirty = true; hmFix(); drawEdit(); };
+$('asSched2').onclick = () => { edit.m2 = monthCalc(Y, M).days[sel - 1].sched2; dirty = true; hmFix(); drawEdit(); };
+$('clr1').onclick = () => { edit.m = 0; dirty = true; hmFix(); drawEdit(); };
+$('clr2').onclick = () => { edit.m2 = 0; dirty = true; hmFix(); drawEdit(); };
+// Ore e minuti da due caselle. Nella casella ore "7.30" o "7,30" vale 7h30 (come nel programma del PC; "7.5" = 7h50)
+function readHM(hEl, mEl) {
+  const raw = String(hEl.value || '').trim().replace(',', '.');
+  let h = 0, m = parseInt(mEl.value) || 0;
+  if (raw.includes('.')) { const [a, b = ''] = raw.split('.'); h = parseInt(a) || 0; m = b ? parseInt((b + '0').slice(0, 2)) || 0 : 0; }
+  else h = parseInt(raw) || 0;
+  return Math.max(0, Math.min(1440, h * 60 + Math.max(0, Math.min(59, m))));
+}
+let dirty = false;
+// Una sola casella per contratto: 6.20 = 6h20, 6 = 6h, 6.5 = 6h50
+const hmIn = () => { edit.m = readHM($('wT1'), NOMIN); if (due) edit.m2 = readHM($('wT2'), NOMIN); dirty = true; drawEdit(); };
+const hmFix = () => { $('wT1').value = fmtT(edit.m); $('wT2').value = fmtT(edit.m2); };
+['wT1', 'wT2'].forEach((id) => { $(id).oninput = hmIn; $(id).onchange = hmFix; $(id).onfocus = () => $(id).select(); });
+const confirmDay = () => { hmIn(); saveDay(); dirty = false; closeDay(); };   // Invio: salva, chiude, torna al calendario
+$('dSave').onclick = confirmDay;
+['wT1', 'wT2'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $(id).blur(); confirmDay(); } }));
+// Tocco fuori dal pannello: salva solo se hai cambiato qualcosa (così non si perde quello che hai scritto)
+$('shade').onclick = () => { if (dirty) { saveDay(); dirty = false; } closeDay(); };
+$('dClose').onclick = () => { dirty = false; closeDay(); };
+$('dClear').onclick = () => { const id = mid(Y, M), body = clone(docs[id]); if (body.giorni) delete body.giorni[sel]; put(id, body); closeDay(); };
+// passando al giorno prima/dopo salva solo se hai cambiato qualcosa (prima salvava sempre e riempiva i giorni solo guardati)
+const step = (k) => { if (dirty) saveDay(); dirty = false; let d = sel + k; if (d < 1 || d > daysIn(Y, M)) { closeDay(); return; } openDay(d); };
+$('dPrev').onclick = () => step(-1); $('dNext').onclick = () => step(1);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sel) { dirty = false; closeDay(); } });
+$('dNote').oninput = () => { dirty = true; };
+
+$('sched').oninput = (e) => {
+  const t = e.target, d = t.dataset.ot; if (d === undefined) return;
+  const o = clone(orarioInfo(Y, M).orario); o[d] = readHM(t, NOMIN);
+  setOrario(o);
+};
+$('sched').addEventListener('focusin', (e) => { if (e.target.dataset.ot !== undefined) e.target.select(); });
+// Uscendo da una casella: mostra il valore sistemato (es. 7.30 -> 7 h 30 min)
+// uscendo da una casella la riscrive nel formato giusto (7.3 -> 7.30)
+$('sched').addEventListener('change', (e) => { const t = e.target; if (t.dataset.ot !== undefined) t.value = fmtT(readHM(t, NOMIN)); });
+// Invio: salva subito l'orario e torna al calendario
+function orarioDone() {
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  clearTimeout(oraTimer);
+  const id = mid(Y, M);
+  if (docs[id]) put(id, docs[id]);
+  $('sched').innerHTML = '';
+  $('t-cal').click();
+  window.scrollTo({ top: 0 });
+}
+$('oraDone').onclick = orarioDone;
+$('sched').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); orarioDone(); } });
+const PRESETS = [['40h · 8h × 5', [480, 480, 480, 480, 480, 0, 0]], ['40h · 6h40 × 6', [400, 400, 400, 400, 400, 400, 0]],
+  ['30h · 6h × 5', [360, 360, 360, 360, 360, 0, 0]], ['20h · 4h × 5', [240, 240, 240, 240, 240, 0, 0]]];
+$('presets').innerHTML = PRESETS.map(([l], i) => `<button class="btn" data-p="${i}">${l}</button>`).join('');
+$('presets').onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return;
+  const v = PRESETS[+b.dataset.p][1], o = {}; ORDER.forEach((d, i) => { o[d] = v[i]; }); $('sched').innerHTML = ''; setOrario(o, true); };
+function stepHour(dir) {
+  const o = clone(orarioInfo(Y, M).orario), days = $('withSat').checked ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5];
+  let best = null;
+  for (const d of days) {
+    const v = +o[d] || 0;
+    if (dir > 0 ? v + 60 <= 1440 && (best === null || v < (+o[best] || 0)) : v > 0 && (best === null || v >= (+o[best] || 0))) best = d;
+  }
+  if (best === null) return;
+  o[best] = Math.max(0, (+o[best] || 0) + 60 * dir);
+  $('sched').innerHTML = ''; setOrario(o);
+}
+$('plus1').onclick = () => stepHour(1); $('minus1').onclick = () => stepHour(-1);
+$('sched2').oninput = (e) => {
+  const t = e.target, d = t.dataset.ot; if (d === undefined) return;
+  const o = clone(orario2Info(Y, M).orario); o[d] = readHM(t, NOMIN);
+  setOrario(o, false, 'orario2');
+};
+$('sched2').addEventListener('focusin', (e) => { if (e.target.dataset.ot !== undefined) e.target.select(); });
+// uscendo da una casella la riscrive nel formato giusto (7.3 -> 7.30)
+$('sched2').addEventListener('change', (e) => { const t = e.target; if (t.dataset.ot !== undefined) t.value = fmtT(readHM(t, NOMIN)); });
+$('sched2').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); orarioDone(); } });
+$('has2').onchange = () => {
+  const on = $('has2').checked, id = mid(Y, M), body = clone(docs[id]);
+  if (on) {
+    // riprende l'ultimo orario del 2° contratto usato, se c'è; altrimenti parte da zero
+    let prev = null;
+    for (let i = 1; i < 240 && !prev; i++) { const yy = Y + Math.floor((M - 1 - i) / 12), mm = (((M - 1 - i) % 12) + 12) % 12 + 1, d = docs[mid(yy, mm)]; if (d && d.orario2) prev = d.orario2; }
+    body.orario2 = prev ? clone(prev) : { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 };
+  } else body.orario2 = null;
+  $('sched2').innerHTML = ''; put(id, body);
+};
+$('resetOra2').onclick = () => { const id = mid(Y, M), body = clone(docs[id]); delete body.orario2; $('sched2').innerHTML = ''; put(id, body); };
+let nomiTimer = null;
+// il nome si salva subito a ogni lettera (così non si perde se tocchi altro), il ridisegno arriva dopo
+['nome1', 'nome2'].forEach((id, i) => { $(id).oninput = () => {
+  const body = clone(docs.impostazioni); body.nomi = Object.assign({}, body.nomi, { ['c' + (i + 1)]: $(id).value.trim().slice(0, 40) });
+  docs.impostazioni = body; saveLocal();
+  clearTimeout(nomiTimer); nomiTimer = setTimeout(render, 600); }; });
+$('resetOra').onclick = () => { const id = mid(Y, M), body = clone(docs[id]); delete body.orario; $('sched').innerHTML = ''; put(id, body); };
+
+let nomeTimer = null;
+$('nome').oninput = () => { clearTimeout(nomeTimer); nomeTimer = setTimeout(() => {
+  const body = clone(docs.impostazioni); body.nome = $('nome').value.trim().slice(0, 80); put('impostazioni', body); }, 700); };
+
+const bakMsg = (t) => { const b = $('bakMsg'); b.hidden = !t; b.textContent = t || ''; };
+async function download(filename, data, mime, isBackup) {
+  const blob = new Blob([data], { type: mime });
+  const testo = isBackup ? `Backup «Le mie ore» del ${new Date().toLocaleDateString('it-IT')}` : filename;
+  const markDone = () => { if (isBackup) { const body = clone(docs.impostazioni); body.ultimoBackup = new Date().toISOString(); put('impostazioni', body); checkBackupAge(); } };
+  if (NATIVE && PLUG.Share && PLUG.Filesystem) {   // dentro l'app Android: condivisione nativa (WhatsApp, email…)
+    try {
+      const r = await PLUG.Filesystem.writeFile({ path: filename, data, directory: 'CACHE', encoding: 'utf8' });
+      await PLUG.Share.share({ title: testo, text: testo, files: [r.uri], dialogTitle: 'Invia a…' });
+      bakMsg(isBackup ? 'Backup inviato. Se perdi o cambi telefono: apri il file dalla chat di WhatsApp, salvalo e usa «Ripristina da file».' : 'File inviato.');
+      markDone(); if (isBackup) { $('status').classList.remove('bak'); status('✓ Backup inviato.'); }
+    } catch (e) { bakMsg(/cancel/i.test(String(e && e.message)) ? 'Invio annullato.' : 'Invio non riuscito: ' + (e && e.message || e)); }
+    return;
+  }
+  try {
+    const file = new File([blob], filename, { type: mime });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: testo, text: testo });
+      bakMsg(isBackup ? 'Backup inviato. Se perdi o cambi telefono: apri il file dalla chat di WhatsApp, salvalo e usa «Ripristina da file».' : 'File pronto: scegli dove salvarlo o a chi inviarlo.');
+      markDone(); if (isBackup) { $('status').classList.remove('bak'); status('✓ Backup inviato al tuo WhatsApp (o dove hai scelto).'); } return;
+    }
+  } catch (e) { if (e && e.name === 'AbortError') { bakMsg('Salvataggio annullato.'); return; } }
+  try {
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    bakMsg('File salvato nella cartella Download.'); markDone();
+  } catch { bakMsg('Salvataggio del file non riuscito.'); }
+}
+function doBackup() {
+  const d = new Date();
+  // .txt / text/plain: Chrome su Android non permette di condividere file .json (WhatsApp non compariva)
+  download(`le-mie-ore-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.txt`,
+    JSON.stringify({ app: 'le-mie-ore', versione: 1, salvato: d.toISOString(), docs }), 'text/plain', true);
+}
+$('saveBak').onclick = doBackup; $('bakTop').onclick = doBackup;
+$('status').onclick = () => { if ($('status').classList.contains('bak')) doBackup(); };
+$('status').onkeydown = (e) => { if (e.key === 'Enter' && $('status').classList.contains('bak')) doBackup(); };
+$('saveCsv').onclick = () => {
+  const c = monthCalc(Y, M), nomiStati = Object.fromEntries(STATI), N = nomi();
+  const extra = c.due ? [`Ore ${N.c1}`, `Ore ${N.c2}`] : [];
+  const rows = [['Data', 'Giorno', 'Stato', 'Ore lavorate', ...extra, 'Ore permesso', 'Ore giustificate', 'Ore da orario', 'Nota']];
+  c.days.forEach((x, i) => rows.push([`${pad(i + 1)}/${pad(M)}/${Y}`, GIORNI[x.dow], nomiStati[x.s] || '', fmt(x.lav), ...(c.due ? [fmt(x.lav1), fmt(x.lav2)] : []), x.s === 'PE' ? fmt(x.giu) : '',
+    x.s === 'FE' || x.s === 'MA' || x.s === 'FS' ? fmt(x.giu) : '', fmt(x.sched), (x.rec && x.rec.n) || '']));
+  rows.push(['Totale', '', '', fmt(c.lav), ...(c.due ? [fmt(c.c1.lav), fmt(c.c2.lav)] : []), '', fmt(c.giu), fmt(c.contr), '']);
+  download(`ore-${Y}-${pad(M)}.csv`, '﻿' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n'), 'text/csv');
+};
+$('loadBak').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!j || j.app !== 'le-mie-ore' || typeof j.docs !== 'object') throw 0;
+    const ids = Object.keys(j.docs).filter((id) => id === 'impostazioni' || /^m-\d{4}-\d{2}$/.test(id));
+    for (const id of ids) put(id, clone(j.docs[id]));
+    checkBackupAge();
+    bakMsg(`Backup del ${new Date(j.salvato).toLocaleDateString('it-IT')} ripristinato.`);
+  } catch { bakMsg('Il file scelto non è un backup di «Le mie ore».'); }
+};
+
+// ---- installazione e funzionamento senza internet ----
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let deferredPrompt = null;
+function installHelp() {
+  $('installTxt').textContent = NATIVE ? 'Stai usando l\'app Android: è già installata e gli aggiornamenti arrivano da soli.'
+    : standalone ? 'L\'app è installata su questo telefono.'
+    : isIOS ? 'Su iPhone: apri questa pagina con Safari, tocca il pulsante Condividi (il quadrato con la freccia) e scegli «Aggiungi alla schermata Home».'
+    : deferredPrompt ? 'Tocca «Installa l\'app»: comparirà l\'icona sulla schermata Home e funzionerà anche senza internet.'
+    : 'Su Android: apri il menu ⋮ di Chrome e scegli «Installa app» (o «Aggiungi a schermata Home»).';
+  $('installBtn').hidden = !deferredPrompt || standalone || NATIVE;
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; installHelp(); });
+window.addEventListener('appinstalled', () => { deferredPrompt = null; installHelp(); });
+$('installBtn').onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); try { await deferredPrompt.userChoice; } catch {} deferredPrompt = null; installHelp(); };
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+installHelp();
+initStore();
+}
+</script>
+</body>
+</html>
