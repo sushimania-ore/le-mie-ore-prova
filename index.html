@@ -817,8 +817,11 @@ $('xSendGo').onclick = async () => {
 let xIn = null;   // dati del file del PC già riportati nell'ordine dei contratti del telefono
 $('xLoad').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  xReceiveText(await f.text());
+};
+function xReceiveText(text) {
   $('xSendBox').hidden = true; xMsg('');
-  let j; try { j = JSON.parse(await f.text()); } catch { xMsg('Il file non è leggibile.'); return; }
+  let j; try { j = JSON.parse(text); } catch { xMsg('Il file non è leggibile.'); return; }
   if (!j || j.formato !== XF || !j.mesi) { xMsg('Questo non è un file del programma «Ore Acqua» per il telefono.'); return; }
   if (j.da !== 'pc') { xMsg('Questo file è stato creato da un telefono: va aperto nel programma del PC, non qui.'); return; }
   const N = nomi(), raw = (docs.impostazioni && docs.impostazioni.nomi) || {};
@@ -842,7 +845,7 @@ $('xLoad').onchange = async (e) => {
   if (!Object.keys(mesi).length) { xMsg('Il file non contiene mesi.'); return; }
   xIn = { nome: j.nome || '', creato: j.creato, mesi };
   xDrawRecv();
-};
+}
 function xDrawRecv() {
   const box = $('xRecvBox'), raw = (docs.impostazioni && docs.impostazioni.nomi) || {}, mio = (docs.impostazioni && docs.impostazioni.nome) || '';
   let h = `<p style="margin:0 0 6px"><strong>File del PC${xIn.nome ? ' per ' + esc(xIn.nome) : ''}</strong>${xIn.creato ? ` <span class="muted">(creato il ${new Date(xIn.creato).toLocaleDateString('it-IT')})</span>` : ''}</p>`;
@@ -925,15 +928,36 @@ $('saveCsv').onclick = () => {
 };
 $('loadBak').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  restoreText(await f.text());
+};
+function restoreText(text) {
   try {
-    const j = JSON.parse(await f.text());
+    const j = JSON.parse(text);
     if (!j || j.app !== 'le-mie-ore' || typeof j.docs !== 'object') throw 0;
     const ids = Object.keys(j.docs).filter((id) => id === 'impostazioni' || /^m-\d{4}-\d{2}$/.test(id));
     for (const id of ids) put(id, clone(j.docs[id]));
     checkBackupAge();
     bakMsg(`Backup del ${new Date(j.salvato).toLocaleDateString('it-IT')} ripristinato.`);
   } catch { bakMsg('Il file scelto non è un backup di «Le mie ore».'); }
-};
+}
+
+// ---- App Android: file aperto da WhatsApp/email («Apri con» o «Condividi» → Le mie ore) ----
+function openedFile(text) {
+  if (!text) return;
+  showView('bak'); window.scrollTo({ top: 0 });
+  let j = null; try { j = JSON.parse(text); } catch {}
+  if (j && j.formato === XF) { xReceiveText(text); setTimeout(() => $('xRecvBox').scrollIntoView({ block: 'start' }), 50); return; }
+  if (j && j.app === 'le-mie-ore' && j.docs) {
+    const quando = j.salvato ? new Date(j.salvato).toLocaleDateString('it-IT') : '';
+    if (confirm(`Ripristinare il backup${quando ? ' del ' + quando : ''}? Le ore dei mesi contenuti nel backup sostituiscono quelle attuali.`)) restoreText(text);
+    else bakMsg('Ripristino annullato.');
+    return;
+  }
+  xMsg('Il file aperto non è un file di «Le mie ore» né del programma «Ore Acqua».');
+}
+if (NATIVE && PLUG.IncomingFile) {
+  PLUG.IncomingFile.addListener('file', (d) => { openedFile(d && d.text); if (PLUG.IncomingFile.take) PLUG.IncomingFile.take().catch(() => {}); });
+}
 
 // ---- installazione e funzionamento senza internet ----
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
