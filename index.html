@@ -171,7 +171,7 @@ label.chk{display:flex;align-items:center;gap:8px;min-height:44px}
       <div>Differenza<strong id="kDiff">0h</strong></div>
     </div>
     <div class="ctr" id="ctrBox" hidden></div>
-    <button class="todoBtn" id="todoBtn" type="button"></button>
+    <button class="todoBtn" id="todoBtn" type="button" hidden></button>
   </section>
 
 
@@ -503,7 +503,7 @@ function render() {
   const diff = tot - c.contr, k = $('kDiff');
   k.textContent = fmt(diff, true); k.className = diff > 0 ? 'pos' : diff < 0 ? 'neg' : '';
   const tb = $('todoBtn');
-  tb.classList.toggle('on', !!c.todo); tb.dataset.d = c.firstTodo || '';
+  tb.classList.remove('on'); tb.dataset.d = c.firstTodo || '';   // avviso tolto: i giorni saltati lampeggiano già
   tb.textContent = c.todo ? `⚠️ ${c.todo} ${c.todo === 1 ? 'giorno saltato' : 'giorni saltati'} da compilare — tocca per inserire` : '';
 
   $('dowRow').innerHTML = ORDER.map((d) => `<div class="dow">${SHORT[d]}</div>`).join('');
