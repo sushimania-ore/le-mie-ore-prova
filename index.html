@@ -90,8 +90,9 @@ button,input,select{font:inherit;color:inherit}
 .muted{color:var(--muted);font-size:14px}
 .note{font-size:14px;padding:8px 10px;border-radius:8px;background:var(--rip);margin:8px 0}
 .err{background:var(--mal);color:var(--malInk)}
-#status.bak{background:#fff3d6;color:#8a4b00;border:1.5px solid #ea7a00;font-weight:600;cursor:pointer}
-#status.bak::after{content:"  → tocca qui per inviarlo";font-weight:800}
+#status.bak{background:#fff8e6;color:#8a4b00;border:1px solid #f0c060;font-size:13px;padding:5px 8px;margin-bottom:8px;display:flex;align-items:center;gap:8px;cursor:pointer}
+#status.bak .t{flex:1}#status.bak .t::after{content:" · Invia";font-weight:800;text-decoration:underline}
+#status.bak .x{border:0;background:none;color:inherit;font-size:18px;min-width:32px;min-height:28px;cursor:pointer}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgb(0 0 0/.18);padding:14px max(4vw,14px) calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;transform:translateY(105%);visibility:hidden;transition:transform .22s ease,visibility 0s .22s}
 .sheet.open{transform:none;visibility:visible;transition:transform .22s ease}
 .sheet .in{max-width:640px;margin:0 auto}
@@ -232,6 +233,7 @@ label.chk{display:flex;align-items:center;gap:8px;min-height:44px}
         <button class="btn primary" id="saveBak">💾 Invia backup</button>
         <label class="btn" style="display:inline-flex;align-items:center">Ripristina da file…<input type="file" id="loadBak" accept=".txt,.json,text/plain,application/json" hidden></label>
       </div>
+      <div class="row" id="undoRow" hidden style="margin-top:8px"><button class="btn warn" id="undoBtn">↩️ Torna a com'era prima</button><span class="muted" id="undoTxt"></span></div>
       <div id="bakMsg" class="note" hidden></div>
     </div>
     <div class="panel">
@@ -423,23 +425,27 @@ function monthCalc(y, m) {
 // ---- App Android (APK): backup automatico nella cartella Documenti/LeMieOre ----
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const PLUG = NATIVE ? window.Capacitor.Plugins : {};
-let autoTimer = null, autoOk = null;
+let autoTimer = null, autoOk = null, autoDir = 'DOCUMENTS';
 function autoBackup() {
   if (!NATIVE || !PLUG.Filesystem) return;
   clearTimeout(autoTimer);
   autoTimer = setTimeout(async () => {
     const d = new Date(), FS = PLUG.Filesystem;
     const data = JSON.stringify({ app: 'le-mie-ore', versione: 1, salvato: d.toISOString(), docs });
-    try {
-      // un file al giorno (dopo una reinstallazione l'app non può riscrivere i file vecchi, ma ne crea di nuovi)
-      await FS.writeFile({ path: `LeMieOre/backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.txt`, data, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
-      autoOk = d;
-      try {   // tiene gli ultimi 30
-        const ls = await FS.readdir({ path: 'LeMieOre', directory: 'DOCUMENTS' });
-        const names = ls.files.map((f) => f.name || f).filter((n) => /^backup-\d{4}-\d{2}-\d{2}\.txt$/.test(n)).sort();
-        for (const n of names.slice(0, Math.max(0, names.length - 30))) { try { await FS.deleteFile({ path: 'LeMieOre/' + n, directory: 'DOCUMENTS' }); } catch {} }
-      } catch {}
-    } catch (e) { autoOk = false; console.warn('backup automatico', e); }
+    const path = `LeMieOre/backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.txt`;
+    // un file al giorno; se la cartella Documenti del telefono non si può usare, si usa la cartella dell'app
+    for (const dir of ['DOCUMENTS', 'EXTERNAL']) {
+      try {
+        await FS.writeFile({ path, data, directory: dir, encoding: 'utf8', recursive: true });
+        autoOk = d; autoDir = dir;
+        try {   // tiene gli ultimi 30
+          const ls = await FS.readdir({ path: 'LeMieOre', directory: dir });
+          const names = ls.files.map((f) => f.name || f).filter((n) => /^backup-\d{4}-\d{2}-\d{2}\.txt$/.test(n)).sort();
+          for (const n of names.slice(0, Math.max(0, names.length - 30))) { try { await FS.deleteFile({ path: 'LeMieOre/' + n, directory: dir }); } catch {} }
+        } catch {}
+        break;
+      } catch (e) { autoOk = false; console.warn('backup automatico', dir, e); }
+    }
     if ($('v-bak') && !$('v-bak').hidden) render();
   }, 1500);
 }
@@ -466,10 +472,13 @@ function checkBackupAge() {
   if (!hasData) { status(''); return; }
   const days = last ? Math.floor((Date.now() - Date.parse(last)) / 86400000) : null;
   const st = $('status');
-  if (NATIVE && autoOk !== false && (days === null || days < 30)) { status(''); st.classList.remove('bak'); return; }   // nell'app c'è già il backup automatico
-  if (days === null) { status('Le ore sono solo su questo telefono: manda un backup al tuo WhatsApp.'); st.classList.add('bak'); }
-  else if (days >= 7) { status(`Ultimo backup ${days} giorni fa: mandane uno nuovo al tuo WhatsApp.`); st.classList.add('bak'); }
-  else { status(''); st.classList.remove('bak'); }
+  const off = () => { status(''); st.classList.remove('bak'); };
+  if (NATIVE && autoOk !== false) return off();   // nell'app Android c'è già il backup automatico
+  const fino = docs.impostazioni && docs.impostazioni.avvisoNascostoFino;
+  if (fino && Date.parse(fino) > Date.now()) return off();   // nascosto con la ✕ per 7 giorni
+  if (days !== null && days < 7) return off();
+  st.hidden = false; st.className = 'note bak';
+  st.innerHTML = `<span class="t">💾 ${days === null ? 'Nessun backup' : 'Ultimo backup ' + days + ' giorni fa'}</span><button class="x" type="button" aria-label="Nascondi per 7 giorni">✕</button>`;
 }
 
 // ---- disegno ----
@@ -513,8 +522,11 @@ function render() {
   renderOrario();
   const n = $('nome'); if (document.activeElement !== n) n.value = nome || '';
   const last = docs.impostazioni && docs.impostazioni.ultimoBackup;
+  let snapInfo = null; try { snapInfo = JSON.parse(localStorage.getItem(LS_KEY + '-prima') || 'null'); } catch {}
+  $('undoRow').hidden = !snapInfo;
+  if (snapInfo) $('undoTxt').textContent = `(prima dell'ultimo ${snapInfo.motivo === 'ripristinare' ? 'ripristino' : 'scambio con il PC'}, ${new Date(snapInfo.salvato).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })})`;
   if (NATIVE) $('whereLbl').textContent = 'App Android: le ore sono salvate nella memoria dell\'app (cancellare i dati di Chrome non le tocca). '
-    + (autoOk ? `Backup automatico fatto alle ${pad(autoOk.getHours())}:${pad(autoOk.getMinutes())} nella cartella Documenti/LeMieOre del telefono (si tengono gli ultimi 30 giorni). ` : autoOk === false ? 'ATTENZIONE: il backup automatico nella cartella Documenti non riesce: manda il backup a WhatsApp. ' : 'Il backup automatico va nella cartella Documenti/LeMieOre a ogni modifica. ');
+    + (autoOk ? `Backup automatico fatto alle ${pad(autoOk.getHours())}:${pad(autoOk.getMinutes())} ${autoDir === 'DOCUMENTS' ? 'nella cartella Documenti/LeMieOre del telefono' : 'nella cartella dell\'app (Android/data/…/LeMieOre)'} (si tengono gli ultimi 30 giorni). ` : autoOk === false ? 'ATTENZIONE: il backup automatico nella cartella Documenti non riesce: manda il backup a WhatsApp. ' : 'Il backup automatico va nella cartella Documenti/LeMieOre a ogni modifica. ');
   else $('whereLbl').textContent = 'I dati sono salvati solo su questo telefono, nessun altro li vede. Se cambi telefono o disinstalli l\'app si perdono: salva ogni tanto un backup e conservalo (per esempio inviandolo a te stesso). '
     + (last ? `Ultimo backup: ${new Date(last).toLocaleDateString('it-IT')}.` : 'Nessun backup salvato finora.');
 }
@@ -884,8 +896,16 @@ function xDrawRecv() {
   $('xRecvCancel').onclick = () => { box.hidden = true; xIn = null; };
   $('xRecvGo').onclick = xApply;
 }
+function snapshotBefore(motivo) {
+  const snap = JSON.stringify({ app: 'le-mie-ore', versione: 1, salvato: new Date().toISOString(), motivo, docs });
+  try { localStorage.setItem(LS_KEY + '-prima', snap); } catch {}
+  if (NATIVE && PLUG.Filesystem) (async () => {
+    for (const dir of ['DOCUMENTS', 'EXTERNAL']) { try { await PLUG.Filesystem.writeFile({ path: 'LeMieOre/prima-di-' + motivo + '.txt', data: snap, directory: dir, encoding: 'utf8', recursive: true }); break; } catch {} }
+  })();
+}
 function xApply() {
   if (!xIn) return;
+  snapshotBefore('importare');
   const box = $('xRecvBox'); let nOra = 0, nGiorni = 0;
   const imp = clone(docs.impostazioni || {}); imp.nomi = Object.assign({}, imp.nomi);
   for (const [k, v] of Object.entries(xIn.mesi)) {
@@ -915,7 +935,21 @@ function doBackup() {
     JSON.stringify({ app: 'le-mie-ore', versione: 1, salvato: d.toISOString(), docs }), 'text/plain', true);
 }
 $('saveBak').onclick = doBackup;
-$('status').onclick = () => { if ($('status').classList.contains('bak')) doBackup(); };
+$('undoBtn').onclick = () => {
+  let j = null; try { j = JSON.parse(localStorage.getItem(LS_KEY + '-prima') || 'null'); } catch {}
+  if (!j || !j.docs) return;
+  if (!confirm('Tornare a com\'erano le ore prima dell\'ultima importazione o ripristino? Le modifiche fatte dopo si perdono.')) return;
+  docs = j.docs; saveLocal(); localStorage.removeItem(LS_KEY + '-prima'); render(); checkBackupAge();
+  bakMsg('Fatto: le ore sono tornate com\'erano prima.');
+};
+$('status').onclick = (e) => {
+  if (!$('status').classList.contains('bak')) return;
+  if (e.target.closest('.x')) {   // ✕ = non mostrarlo per 7 giorni
+    const body = clone(docs.impostazioni || {}); body.avvisoNascostoFino = new Date(Date.now() + 7 * 86400000).toISOString();
+    put('impostazioni', body); return;
+  }
+  doBackup();
+};
 $('status').onkeydown = (e) => { if (e.key === 'Enter' && $('status').classList.contains('bak')) doBackup(); };
 $('saveCsv').onclick = () => {
   const c = monthCalc(Y, M), nomiStati = Object.fromEntries(STATI), N = nomi();
@@ -933,6 +967,7 @@ $('loadBak').onchange = async (e) => {
 function restoreText(text) {
   try {
     const j = JSON.parse(text);
+    if (j && j.app === 'le-mie-ore' && j.docs) snapshotBefore('ripristinare');
     if (!j || j.app !== 'le-mie-ore' || typeof j.docs !== 'object') throw 0;
     const ids = Object.keys(j.docs).filter((id) => id === 'impostazioni' || /^m-\d{4}-\d{2}$/.test(id));
     for (const id of ids) put(id, clone(j.docs[id]));

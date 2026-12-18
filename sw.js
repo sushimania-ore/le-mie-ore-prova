@@ -1,7 +1,7 @@
 // Le mie ore: copia dell'app sul telefono per funzionare anche senza internet.
 // Cambia VERSIONE a ogni aggiornamento dei file, così i telefoni scaricano la nuova versione.
 // il nome della cache contiene la cartella del sito, così prova e versione normale non si cancellano a vicenda
-const VERSIONE = 'le-mie-ore-v21|' + self.registration.scope;
+const VERSIONE = 'le-mie-ore-v22|' + self.registration.scope;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
