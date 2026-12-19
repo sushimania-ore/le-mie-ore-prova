@@ -30,6 +30,10 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+.welcome{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px}
+.wcard{width:100%;max-width:420px;text-align:center}
+.wcard input{width:100%;min-height:52px;font-size:20px;text-align:center;border:2px solid var(--ink);border-radius:12px;background:var(--panel);color:var(--ink);padding:0 10px}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;max-width:92vw;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;font-size:14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
 .wrap{max-width:640px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) max(4vw,14px,env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) max(4vw,14px,env(safe-area-inset-left))}
 header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
@@ -146,6 +150,17 @@ label.chk{display:flex;align-items:center;gap:8px;min-height:44px}
 </style>
 </head>
 <body>
+<div class="welcome" id="welcome" hidden>
+  <div class="wcard">
+    <img src="icon-192.png" alt="" width="72" height="72" style="border-radius:16px">
+    <h1 style="margin:12px 0 4px">Benvenuto in «Le mie ore»</h1>
+    <p class="muted" style="margin:0 0 14px">Scrivi il tuo nome e cognome: serve anche al programma del PC per riconoscere le tue ore.</p>
+    <input id="wNome" type="text" autocomplete="name" enterkeyhint="done" placeholder="Nome e cognome" aria-label="Nome e cognome">
+    <div id="wErr" class="muted" style="color:var(--neg);min-height:20px;margin-top:4px"></div>
+    <button class="btn primary" id="wGo" style="width:100%;margin-top:6px">Inizia ✓</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <div class="wrap">
   <header>
     <div><h1>Le mie ore</h1><div class="who" id="who"></div></div>
@@ -226,6 +241,11 @@ label.chk{display:flex;align-items:center;gap:8px;min-height:44px}
   <section id="v-bak" hidden>
     <div class="bakhead"><button class="btn" id="bakBack" aria-label="Torna al calendario">‹ Torna</button><h2>Backup e scambio dati</h2></div>
     <div class="panel">
+      <h2>Il tuo nome</h2>
+      <input id="nome" type="text" placeholder="Nome e cognome" style="width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px">
+      <p class="muted" style="margin:6px 0 0">Serve anche al programma del PC per riconoscerti.</p>
+    </div>
+    <div class="panel">
       <h2>Copia di sicurezza</h2>
       <p class="muted" id="whereLbl"></p>
       <p class="muted"><strong>Come mandarlo al tuo WhatsApp:</strong> tocca «💾 Invia backup», scegli <strong>WhatsApp</strong> e poi la chat con te stesso (in cima all'elenco, con il tuo nome e «Tu» / «Messaggio a te stesso»).</p>
@@ -255,11 +275,6 @@ label.chk{display:flex;align-items:center;gap:8px;min-height:44px}
       <h2>Esporta il mese</h2>
       <p class="muted">Tabella del mese mostrato in alto, da aprire con Excel.</p>
       <button class="btn" id="saveCsv">Salva il mese (.csv)</button>
-    </div>
-    <div class="panel">
-      <h2>Il tuo nome</h2>
-      <input id="nome" type="text" placeholder="Nome e cognome" style="width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px">
-      <p class="muted" style="margin:6px 0 0">Serve anche al programma del PC per riconoscerti.</p>
     </div>
     <div class="panel" id="installBox">
       <h2>Installa sul telefono</h2>
@@ -465,6 +480,7 @@ function initStore() {
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
   checkBackupAge();
   render();
+  checkWelcome();
 }
 function checkBackupAge() {
   const last = docs.impostazioni && docs.impostazioni.ultimoBackup;
@@ -855,13 +871,23 @@ function xReceiveText(text) {
     mesi[k] = { A: A && { nome: A.nome || '', orario: xCleanOrario(A.orario) }, B: B && { nome: B.nome || '', orario: xCleanOrario(B.orario) }, giorni, swap };
   }
   if (!Object.keys(mesi).length) { xMsg('Il file non contiene mesi.'); return; }
-  xIn = { nome: j.nome || '', creato: j.creato, mesi };
+  xIn = { nome: j.nome || '', creato: j.creato, mesi, forzato: false };
   xDrawRecv();
 }
 function xDrawRecv() {
   const box = $('xRecvBox'), raw = (docs.impostazioni && docs.impostazioni.nomi) || {}, mio = (docs.impostazioni && docs.impostazioni.nome) || '';
   let h = `<p style="margin:0 0 6px"><strong>File del PC${xIn.nome ? ' per ' + esc(xIn.nome) : ''}</strong>${xIn.creato ? ` <span class="muted">(creato il ${new Date(xIn.creato).toLocaleDateString('it-IT')})</span>` : ''}</p>`;
-  if (xIn.nome && mio && !xSame(xIn.nome, mio)) h += `<div class="note err">Attenzione: il file è per «${esc(xIn.nome)}», ma qui il nome è «${esc(mio)}». Controlla che sia il file giusto.</div>`;
+  const altro = !xIn.forzato && (!xIn.nome || (mio && !xSame(xIn.nome, mio)));
+  if (altro) {
+    h += xIn.nome
+      ? `<div class="note err"><strong>Questo file è di «${esc(xIn.nome)}», non tuo${mio ? ' (' + esc(mio) + ')' : ''}.</strong> Non è stato importato.</div>`
+      : `<div class="note err"><strong>Nel file non c'è il nome del dipendente:</strong> controlla che sia proprio il tuo.</div>`;
+    h += `<div class="row" style="margin-top:8px"><button class="btn" id="xRecvCancel">Annulla</button><button class="btn warn" id="xForce">È comunque mio, mostra l'anteprima</button></div>`;
+    box.innerHTML = h; box.hidden = false;
+    $('xRecvCancel').onclick = () => { box.hidden = true; xIn = null; };
+    $('xForce').onclick = () => { xIn.forzato = true; xDrawRecv(); };
+    return;
+  }
   for (const [k, v] of Object.entries(xIn.mesi).sort()) {
     const [y, m] = k.split('-').map(Number);
     const N = { c1: raw.c1 || (v.A && v.A.nome) || 'Contratto 1', c2: raw.c2 || (v.B && v.B.nome) || 'Contratto 2' };
@@ -896,6 +922,26 @@ function xDrawRecv() {
   $('xRecvCancel').onclick = () => { box.hidden = true; xIn = null; };
   $('xRecvGo').onclick = xApply;
 }
+let toastTimer = null;
+function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 5000); }
+function goCalendar(key) {   // 'YYYY-MM' del mese da mostrare
+  if (key && /^\d{4}-\d{2}$/.test(key)) { const [y, m] = key.split('-').map(Number); Y = y; M = m; }
+  showView('cal'); window.scrollTo({ top: 0 }); render();
+}
+function checkWelcome() {
+  const has = !!(docs.impostazioni && String(docs.impostazioni.nome || '').trim());
+  $('welcome').hidden = has;
+  if (!has) setTimeout(() => $('wNome').focus(), 50);
+}
+function welcomeGo() {
+  const v = $('wNome').value.trim().replace(/\s+/g, ' ');
+  if (v.length < 2) { $('wErr').textContent = 'Scrivi il tuo nome per continuare.'; return; }
+  const body = clone(docs.impostazioni || {}); body.nome = v.slice(0, 80); put('impostazioni', body);
+  $('welcome').hidden = true; $('wErr').textContent = '';
+}
+$('wGo').onclick = welcomeGo;
+$('wNome').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); welcomeGo(); } });
+
 function snapshotBefore(motivo) {
   const snap = JSON.stringify({ app: 'le-mie-ore', versione: 1, salvato: new Date().toISOString(), motivo, docs });
   try { localStorage.setItem(LS_KEY + '-prima', snap); } catch {}
@@ -924,8 +970,10 @@ function xApply() {
     docs[id] = body;
   }
   docs.impostazioni = imp; saveLocal();
-  box.hidden = true; xIn = null; render();
-  xMsg(`Fatto: ${nOra ? `orario impostato per ${nOra} ${nOra === 1 ? 'mese' : 'mesi'}, ` : ''}${nGiorni} ${nGiorni === 1 ? 'giorno aggiornato' : 'giorni aggiornati'} dal PC.`);
+  const primo = Object.keys(xIn.mesi).sort()[0];
+  box.hidden = true; xIn = null; xMsg('');
+  goCalendar(primo);
+  toast(`✓ Fatto: ${nOra ? `orario impostato per ${nOra} ${nOra === 1 ? 'mese' : 'mesi'}, ` : ''}${nGiorni} ${nGiorni === 1 ? 'giorno aggiornato' : 'giorni aggiornati'} dal PC.`);
 }
 
 function doBackup() {
@@ -965,15 +1013,30 @@ $('loadBak').onchange = async (e) => {
   restoreText(await f.text());
 };
 function restoreText(text) {
-  try {
-    const j = JSON.parse(text);
-    if (j && j.app === 'le-mie-ore' && j.docs) snapshotBefore('ripristinare');
-    if (!j || j.app !== 'le-mie-ore' || typeof j.docs !== 'object') throw 0;
-    const ids = Object.keys(j.docs).filter((id) => id === 'impostazioni' || /^m-\d{4}-\d{2}$/.test(id));
-    for (const id of ids) put(id, clone(j.docs[id]));
-    checkBackupAge();
-    bakMsg(`Backup del ${new Date(j.salvato).toLocaleDateString('it-IT')} ripristinato.`);
-  } catch { bakMsg('Il file scelto non è un backup di «Le mie ore».'); }
+  let j = null;
+  try { j = JSON.parse(text); } catch {}
+  if (!j || j.app !== 'le-mie-ore' || typeof j.docs !== 'object' || !j.docs) {
+    if (j && j.formato === XF) bakMsg('Questo è un file di scambio con il PC: aprilo con «📥 Ricevi dal PC».');
+    else bakMsg('Il file scelto non è un backup di «Le mie ore».');
+    return;
+  }
+  const mio = String((docs.impostazioni && docs.impostazioni.nome) || '').trim();
+  const suo = String((j.docs.impostazioni && j.docs.impostazioni.nome) || '').trim();
+  if (mio && suo && !xSame(mio, suo)) {
+    if (!confirm(`Questo backup è di «${suo}», non tuo (${mio}).\n\nÈ comunque tuo? Premi OK solo se ne sei sicuro.`)) { bakMsg(`Backup di «${suo}» non ripristinato.`); return; }
+  } else if (mio && !suo) {
+    if (!confirm('Nel backup non c\'è il nome del dipendente. È proprio il tuo?')) { bakMsg('Ripristino annullato.'); return; }
+  }
+  snapshotBefore('ripristinare');
+  const ids = Object.keys(j.docs).filter((id) => id === 'impostazioni' || /^m-\d{4}-\d{2}$/.test(id));
+  for (const id of ids) {
+    const body = clone(j.docs[id]);
+    if (id === 'impostazioni' && mio) body.nome = mio;   // il nome del telefono resta quello
+    put(id, body);
+  }
+  checkBackupAge(); checkWelcome();
+  goCalendar(`${Y}-${pad(M)}`);
+  toast(`✓ Backup${j.salvato ? ' del ' + new Date(j.salvato).toLocaleDateString('it-IT') : ''} ripristinato.`);
 }
 
 // ---- App Android: file aperto da WhatsApp/email («Apri con» o «Condividi» → Le mie ore) ----
